@@ -54,3 +54,28 @@ func TestFormatTimeZeroIsDash(t *testing.T) {
 		t.Errorf("expected dash for zero time, got %q", got)
 	}
 }
+
+func TestFormatTimeRelative(t *testing.T) {
+	now := time.Date(2026, time.August, 10, 12, 0, 0, 0, time.UTC)
+
+	cases := []struct {
+		when time.Time
+		want string
+	}{
+		{now.Add(-30 * time.Second), "30s"},
+		{now.Add(-5 * time.Minute), "5min"},
+		{now.Add(-3 * time.Hour), "3h"},
+		{now.Add(-2 * 24 * time.Hour), "2d"},
+		{now.Add(-2 * 7 * 24 * time.Hour), "2w"},
+		{now.Add(-2 * 30 * 24 * time.Hour), "2mo"},
+		{now.Add(-2 * 365 * 24 * time.Hour), "2y"},
+		// A future timestamp (clock skew, etc.) clamps to "0s" rather
+		// than growing a separate future-tense form.
+		{now.Add(time.Hour), "0s"},
+	}
+	for _, c := range cases {
+		if got := FormatTime(RelativeTimeFormat, c.when, now); got != c.want {
+			t.Errorf("FormatTime(RelativeTimeFormat, %v, now) = %q, want %q", c.when, got, c.want)
+		}
+	}
+}

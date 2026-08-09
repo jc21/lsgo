@@ -211,6 +211,60 @@ func TestIconifyStyle(t *testing.T) {
 	}
 }
 
+func TestRenderFileNameQuotesSpaces(t *testing.T) {
+	th := colourfulTheme()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hello world.txt")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	quoted := RenderFileName(th, FileNameOptions{Quote: true}, mustFile(t, path), false)
+	if got := quoted.String(); got != "'hello world.txt'" {
+		t.Errorf("expected quoted name, got %q", got)
+	}
+
+	unquoted := RenderFileName(th, FileNameOptions{Quote: false}, mustFile(t, path), false)
+	if got := unquoted.String(); got != "hello world.txt" {
+		t.Errorf("expected --no-quotes to skip quoting, got %q", got)
+	}
+
+	// A name with no space is never quoted, even with Quote: true.
+	noSpace := filepath.Join(dir, "noquote.txt")
+	if err := os.WriteFile(noSpace, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plain := RenderFileName(th, FileNameOptions{Quote: true}, mustFile(t, noSpace), false)
+	if got := plain.String(); got != "noquote.txt" {
+		t.Errorf("expected spaceless name to stay unquoted, got %q", got)
+	}
+}
+
+func TestRenderFileNameAbsolute(t *testing.T) {
+	th := colourfulTheme()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hello.txt")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cell := RenderFileName(th, FileNameOptions{Absolute: true}, mustFile(t, path), false)
+	if got := cell.String(); got != abs {
+		t.Errorf("expected absolute path %q, got %q", abs, got)
+	}
+
+	// Without the option, the bare name is used as before.
+	plain := RenderFileName(th, FileNameOptions{}, mustFile(t, path), false)
+	if got := plain.String(); got != "hello.txt" {
+		t.Errorf("expected bare name, got %q", got)
+	}
+}
+
 func TestRenderOneLine(t *testing.T) {
 	th := colourfulTheme()
 	dir := t.TempDir()

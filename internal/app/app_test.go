@@ -167,6 +167,49 @@ func TestAppIgnoreGlob(t *testing.T) {
 	}
 }
 
+func TestAppOnlyFilesFilter(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "file.txt"), "")
+	if err := os.Mkdir(filepath.Join(dir, "subdir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	out, _ := runApp(t, dir, "--only-files")
+	if strings.Contains(out, "subdir") {
+		t.Errorf("expected subdir to be excluded by --only-files, got %q", out)
+	}
+	if !strings.Contains(out, "file.txt") {
+		t.Errorf("expected file.txt to be shown, got %q", out)
+	}
+}
+
+func TestAppAbsolutePaths(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "hello.txt"), "")
+
+	out, _ := runApp(t, dir, "--absolute")
+	abs, err := filepath.Abs(filepath.Join(dir, "hello.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(out) != abs {
+		t.Errorf("expected the absolute path %q, got %q", abs, out)
+	}
+}
+
+func TestAppGroupDirectoriesLast(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "a.txt"), "")
+	if err := os.Mkdir(filepath.Join(dir, "zdir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	out, _ := runApp(t, dir, "--group-directories-last")
+	if out != "a.txt\nzdir\n" {
+		t.Errorf("expected the directory listed last, got %q", out)
+	}
+}
+
 func TestAppListDirsAsFile(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "subdir"), 0o755); err != nil {

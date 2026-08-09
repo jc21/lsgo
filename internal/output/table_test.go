@@ -222,7 +222,7 @@ func TestTableRenderUserAndGroup(t *testing.T) {
 		t.Errorf("expected current user's name or uid in cell, got %q", userCell.String())
 	}
 
-	groupCell := table.renderGroup(&th.UI, f.GID())
+	groupCell := table.renderGroup(&th.UI, f, f.GID())
 	if groupCell.String() == "" {
 		t.Error("expected non-empty group cell")
 	}
@@ -241,7 +241,7 @@ func TestTableRenderUserAndGroup(t *testing.T) {
 	if !strings.Contains(unresolvable.String(), strconv.FormatUint(0xFFFFFFFE, 10)) {
 		t.Errorf("expected numeric fallback for unknown uid, got %q", unresolvable.String())
 	}
-	unresolvableGroup := table.renderGroup(&th.UI, 0xFFFFFFFE)
+	unresolvableGroup := table.renderGroup(&th.UI, f, 0xFFFFFFFE)
 	if !strings.Contains(unresolvableGroup.String(), strconv.FormatUint(0xFFFFFFFE, 10)) {
 		t.Errorf("expected numeric fallback for unknown gid, got %q", unresolvableGroup.String())
 	}
@@ -334,5 +334,177 @@ func TestNewTableUsesCurrentIdentity(t *testing.T) {
 	table := NewTable(th, nil, fullTableOptions())
 	if table.me.groupIDs == nil {
 		t.Error("expected current identity's group set to be initialised")
+	}
+}
+
+func TestTableDereferenceUsesTargetMetadata(t *testing.T) {
+	th := colourfulTheme()
+	dir := t.TempDir()
+
+	target := filepath.Join(dir, "target.txt")
+	if err := os.WriteFile(target, []byte(strings.Repeat("x", 100)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.txt")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	linkFile, err := fsx.NewFile(link, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plain := NewTable(th, nil, fullTableOptions())
+	plainSize := plain.renderSize(&th.UI, plain.effectiveFile(linkFile))
+
+	opts := fullTableOptions()
+	opts.Dereference = true
+	deref := NewTable(th, nil, opts)
+	derefFile := deref.effectiveFile(linkFile)
+	if derefFile == linkFile {
+		t.Fatal("expected effectiveFile to resolve to the target under --dereference")
+	}
+	if derefFile.Info.Size() != 100 {
+		t.Errorf("expected dereferenced size 100, got %d", derefFile.Info.Size())
+	}
+	derefSize := deref.renderSize(&th.UI, derefFile)
+	if derefSize.String() == plainSize.String() {
+		t.Errorf("expected dereferenced size to differ from the link's own, both were %q", derefSize.String())
+	}
+
+	// Without --dereference, effectiveFile is a no-op.
+	if got := plain.effectiveFile(linkFile); got != linkFile {
+		t.Error("expected effectiveFile to return the link itself when Dereference is off")
+	}
+}
+
+func TestTableRenderSizeTotalSize(t *testing.T) {
+	th := colourfulTheme()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte(strings.Repeat("x", 40)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte(strings.Repeat("y", 60)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dirFile, err := fsx.NewFile(dir, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plain := NewTable(th, nil, fullTableOptions())
+	if got := plain.renderSize(&th.UI, dirFile).String(); !strings.Contains(got, "-") {
+		t.Errorf("expected placeholder size without --total-size, got %q", got)
+	}
+
+	opts := fullTableOptions()
+	opts.TotalSize = true
+	withTotal := NewTable(th, nil, opts)
+	if got := withTotal.renderSize(&th.UI, dirFile).String(); !strings.Contains(got, "100") {
+		t.Errorf("expected total size of 100 bytes, got %q", got)
+	}
+}
+
+func TestTableRenderGitRepo(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git binary not available")
+	}
+
+	th := colourfulTheme()
+	dir := t.TempDir()
+
+	run := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	run("init", "-q")
+	run("config", "user.email", "test@example.com")
+	run("config", "user.name", "Test")
+	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	git := fsx.NewGitCache()
+	git.Prime([]string{dir})
+	if !git.HasAnythingFor(dir) {
+		t.Skip("git repository wasn't detected; skipping")
+	}
+
+	repoFile, err := fsx.NewFile(dir, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonRepoFile, err := fsx.NewFile(t.TempDir(), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	table := NewTable(th, git, fullTableOptions())
+	if got := table.renderGitRepo(&th.UI, repoFile).String(); !strings.Contains(got, "+") {
+		t.Errorf("expected '+' for a dirty repo root, got %q", got)
+	}
+	if got := table.renderGitRepo(&th.UI, nonRepoFile).String(); !strings.Contains(got, "-") {
+		t.Errorf("expected '-' for a non-repository directory, got %q", got)
+	}
+
+	opts := fullTableOptions()
+	opts.Columns.GitReposNoStatus = true
+	noStatus := NewTable(th, git, opts)
+	if got := noStatus.renderGitRepo(&th.UI, repoFile).String(); !strings.Contains(got, "-") {
+		t.Errorf("expected themed '-' under --git-repos-no-status, got %q", got)
+	}
+}
+
+func TestRenderSecurityContextAndMountFallbacks(t *testing.T) {
+	th := colourfulTheme()
+	dir := t.TempDir()
+	f, err := fsx.NewFile(dir, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Neither assertion depends on the host actually having SELinux or
+	// this exact path being a mount point -- both just need to degrade
+	// gracefully rather than panicking or leaving a blank cell.
+	ctx := renderSecurityContext(&th.UI, f)
+	if ctx.Width == 0 {
+		t.Error("expected a non-empty security-context cell")
+	}
+
+	mount := renderMount(&th.UI, f)
+	if got := mount.String(); !strings.Contains(got, "-") {
+		t.Errorf("expected a fresh temp subdirectory not to be a mount point, got %q", got)
+	}
+}
+
+func TestTableRenderGroupSmartGroup(t *testing.T) {
+	me, err := user.Current()
+	if err != nil {
+		t.Skip("no current user available")
+	}
+	gid, _ := strconv.ParseUint(me.Gid, 10, 32)
+
+	th := colourfulTheme()
+	files := setupTableFixture(t)
+	f := files[0]
+
+	group, err := user.LookupGroupId(me.Gid)
+	if err != nil || group.Name != me.Username {
+		t.Skip("current user's primary group name doesn't match username on this system")
+	}
+
+	opts := fullTableOptions()
+	opts.Columns.SmartGroup = true
+	table := NewTable(th, nil, opts)
+	if got := table.renderGroup(&th.UI, f, uint32(gid)).String(); !strings.Contains(got, "-") {
+		t.Errorf("expected smart-group to blank a group matching the owner, got %q", got)
+	}
+
+	plain := NewTable(th, nil, fullTableOptions())
+	if got := plain.renderGroup(&th.UI, f, uint32(gid)).String(); strings.Contains(got, "-") {
+		t.Error("expected the group name to show when SmartGroup is off")
 	}
 }

@@ -208,3 +208,129 @@ func TestColumnsEnvOverridesWidth(t *testing.T) {
 			res.Options.TerminalWidth, res.Options.HasWidth)
 	}
 }
+
+func TestWidthFlagOverridesColumnsEnv(t *testing.T) {
+	res, err := ParseArgs([]string{"-w", "17"}, envMap(map[string]string{"COLUMNS": "42"}), fixedProbe(999))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Options.HasWidth || res.Options.TerminalWidth != 17 {
+		t.Errorf("expected --width to win over COLUMNS, got width=%d hasWidth=%v",
+			res.Options.TerminalWidth, res.Options.HasWidth)
+	}
+}
+
+func TestOnlyFilesFlag(t *testing.T) {
+	opts := parse(t, "--only-files")
+	if !opts.Filter.OnlyFiles {
+		t.Error("expected OnlyFiles to be set")
+	}
+}
+
+func TestSymlinkFilterFlags(t *testing.T) {
+	opts := parse(t, "--no-symlinks", "--show-symlinks")
+	if !opts.Filter.NoSymlinks || !opts.Filter.ShowSymlinks {
+		t.Error("expected both NoSymlinks and ShowSymlinks to be set")
+	}
+}
+
+func TestAlmostAllNeverAddsDotEntries(t *testing.T) {
+	if got := parse(t, "-A").Filter.DotFilter; got != fsx.Dotfiles {
+		t.Errorf("expected Dotfiles for -A, got %v", got)
+	}
+	// Unlike -aa, combining -A with -a still never adds '.'/'..'.
+	if got := parse(t, "-a", "-A").Filter.DotFilter; got != fsx.Dotfiles {
+		t.Errorf("expected -A to override -a's count, got %v", got)
+	}
+}
+
+func TestGroupDirectoriesLastWins(t *testing.T) {
+	opts := parse(t, "--group-directories-first", "--group-directories-last")
+	if opts.Filter.DirGrouping != fsx.DirGroupLast {
+		t.Errorf("expected last-one-wins to pick DirGroupLast, got %v", opts.Filter.DirGrouping)
+	}
+}
+
+func TestDereferenceFlag(t *testing.T) {
+	opts := parse(t, flagLong, "-X")
+	if !opts.TableOptions.Dereference {
+		t.Error("expected Dereference to be set")
+	}
+}
+
+func TestTotalSizeFlag(t *testing.T) {
+	opts := parse(t, flagLong, "--total-size")
+	if !opts.TableOptions.TotalSize {
+		t.Error("expected TotalSize to be set")
+	}
+}
+
+func TestAbsoluteAndNoQuotesFlags(t *testing.T) {
+	opts := parse(t, "--absolute", "--no-quotes")
+	if !opts.FileNameOptions.Absolute {
+		t.Error("expected Absolute to be set")
+	}
+	if opts.FileNameOptions.Quote {
+		t.Error("expected Quote to be false with --no-quotes")
+	}
+}
+
+func TestQuoteDefaultsOn(t *testing.T) {
+	if !parse(t).FileNameOptions.Quote {
+		t.Error("expected Quote to default to true")
+	}
+}
+
+func TestContextAndMountsFlags(t *testing.T) {
+	opts := parse(t, flagLong, "-Z", "-M")
+	if !opts.TableOptions.Columns.Context {
+		t.Error("expected Context column to be enabled")
+	}
+	if !opts.TableOptions.Columns.Mounts {
+		t.Error("expected Mounts column to be enabled")
+	}
+}
+
+func TestSmartGroupImpliesGroupColumn(t *testing.T) {
+	opts := parse(t, flagLong, "--smart-group")
+	if !opts.TableOptions.Columns.Group || !opts.TableOptions.Columns.SmartGroup {
+		t.Error("expected --smart-group to also enable the Group column")
+	}
+}
+
+func TestGitReposFlags(t *testing.T) {
+	opts := parse(t, flagLong, "--git-repos")
+	if !opts.TableOptions.Columns.GitRepos {
+		t.Error("expected GitRepos to be set")
+	}
+
+	opts = parse(t, flagLong, "--git-repos-no-status")
+	if !opts.TableOptions.Columns.GitReposNoStatus {
+		t.Error("expected GitReposNoStatus to be set")
+	}
+}
+
+func TestNoGitOverridesGitFlags(t *testing.T) {
+	opts := parse(t, flagLong, "--git", "--git-repos", "--git-repos-no-status", "--no-git")
+	cols := opts.TableOptions.Columns
+	if cols.Git || cols.GitRepos || cols.GitReposNoStatus {
+		t.Error("expected --no-git to override --git/--git-repos/--git-repos-no-status")
+	}
+}
+
+func TestRelativeTimeStyle(t *testing.T) {
+	opts := parse(t, flagLong, "--time-style=relative")
+	if opts.TableOptions.TimeFormat != output.RelativeTimeFormat {
+		t.Errorf("expected RelativeTimeFormat, got %v", opts.TableOptions.TimeFormat)
+	}
+}
+
+func TestReadStdinFlag(t *testing.T) {
+	opts := parse(t, "--stdin")
+	if !opts.ReadStdin {
+		t.Error("expected ReadStdin to be set")
+	}
+	if parse(t).ReadStdin {
+		t.Error("expected ReadStdin to default to false")
+	}
+}

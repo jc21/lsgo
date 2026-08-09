@@ -69,11 +69,13 @@ Reversing a time-based sort with `-r`/`--reverse` flips it to newest-last;
 `modified`'s own reverse aliases (`age`, `old`, `oldest`) sort newest-first
 without needing `--reverse` at all.
 
-### Combining `--reverse` with `--group-directories-first`
+### Combining `--reverse` with `--group-directories-first`/`--group-directories-last`
 
-Sorting always runs in this order: **sort → reverse → group directories
-first**. Reversing *then* grouping directories, rather than the other way
-around, is what makes `--group-directories-first --reverse` still show
-directories before files — just with each group's *contents* reversed
-internally — which is almost certainly what you want from combining those
-two flags.
+Sorting always runs in this order: **sort → reverse → group directories**.
+Reversing *then* grouping directories, rather than the other way around, is
+what makes `--group-directories-first --reverse` still show directories
+before files — just with each group's *contents* reversed internally —
+which is almost certainly what you want from combining those two flags.
+The same applies to `--group-directories-last`, which moves directories to
+the end instead. If both are given, whichever appears last on the command
+line wins, same as every other repeated/conflicting flag pair.

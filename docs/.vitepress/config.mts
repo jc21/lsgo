@@ -26,7 +26,7 @@ export default defineConfig({
 		["meta", { property: "og:type", content: "website" }],
 		["meta", { property: "og:url", content: "https://lsgo.jc21.com/" }],
 		["meta", { name: "twitter:card", content: "summary" }],
-		["meta", { name: "twitter:title", content: "lsgo" }],
+		["meta", { name: "twitter:title", content: "lsgo - A modern, colourful replacement for `ls`" }],
 		[
 			"meta",
 			{

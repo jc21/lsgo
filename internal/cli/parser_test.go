@@ -145,7 +145,7 @@ func TestParseUnknownLongFlagErrors(t *testing.T) {
 }
 
 func TestParseUnknownShortFlagErrors(t *testing.T) {
-	_, err := Parse([]string{"-Z"})
+	_, err := Parse([]string{"-z"})
 	if err == nil {
 		t.Fatal("expected an error for an unknown short flag")
 	}

@@ -62,18 +62,25 @@ With no arguments, it lists the current directory as a grid.
 | `--color=WHEN` | `always`, `auto` (default), or `never` |
 | `--color-scale` | shade file sizes by magnitude |
 | `--icons` / `--no-icons` | show/hide an icon glyph before each name |
+| `--absolute` | show each file's absolute path instead of its name |
+| `--no-quotes` | don't quote file names that contain spaces |
+| `-w`, `--width=COLS` | set the terminal width, overriding `COLUMNS`/auto-detection |
+| `--stdin` | also read newline-separated paths from stdin |
 
 ### Filtering and sorting
 
 | Flag | Meaning |
 |---|---|
 | `-a`, `--all` | show dotfiles (pass twice to also show `.` and `..`) |
+| `-A`, `--almost-all` | show dotfiles, but never `.` or `..` |
 | `-d`, `--list-dirs` | list directories as plain entries, don't descend |
 | `-L`, `--level=N` | limit recursion depth |
 | `-r`, `--reverse` | reverse the sort order |
 | `-s`, `--sort=FIELD` | sort field: `name`, `size`, `extension`, `modified`, `accessed`, `created`, `inode`, `type`, `none`, and more (see `--help`) |
-| `--group-directories-first` | list directories before files |
+| `--group-directories-first` / `--group-directories-last` | list directories before/after files |
 | `-D`, `--only-dirs` | list only directories |
+| `-f`, `--only-files` | list only regular files |
+| `--no-symlinks` / `--show-symlinks` | hide symlinks entirely / exempt them from `--only-dirs`/`--only-files` |
 | `--git-ignore` | hide files ignored by Git |
 | `-I`, `--ignore-glob=GLOBS` | pipe-separated glob patterns to hide |
 
@@ -84,15 +91,22 @@ With no arguments, it lists the current directory as a grid.
 | `-b`, `--binary` | sizes with binary (1024) prefixes |
 | `-B`, `--bytes` | exact byte counts |
 | `-g`, `--group` | show the group column |
+| `--smart-group` | hide the group value when it matches the owner |
 | `-h`, `--header` | show a header row |
 | `-H`, `--links` | show hard link counts |
 | `-i`, `--inode` | show inode numbers |
 | `-m`/`-u`/`-U`/`--changed` | show modified/accessed/created/changed time |
 | `-t`, `--time=FIELD` | pick which timestamp to show |
-| `--time-style=STYLE` | `default`, `iso`, `long-iso`, `full-iso` |
+| `--time-style=STYLE` | `default`, `iso`, `long-iso`, `full-iso`, `relative` |
 | `-S`, `--blocks` | show filesystem block counts |
+| `-X`, `--dereference` | show a symlink's target's size/permissions/etc. instead of its own |
+| `--total-size` | show a directory's total recursive size instead of `-` |
+| `-Z`, `--context` | show each file's SELinux security context (Linux) |
+| `-M`, `--mounts` | show each directory's mount-point device (Linux) |
 | `-@`, `--extended` | show extended attributes |
 | `--git` | show a two-character Git status column |
+| `--git-repos` / `--git-repos-no-status` | show each directory's Git repo status (`-`/`\|`/`+`), optionally without running `git status` |
+| `--no-git` | suppress all Git columns |
 | `--octal-permissions` | show permissions in octal |
 | `-n`, `--numeric` | show user/group as numeric IDs |
 | `--no-permissions`, `--no-filesize`, `--no-user`, `--no-time` | hide the respective column |

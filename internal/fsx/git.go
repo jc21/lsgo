@@ -107,6 +107,42 @@ func (g *GitCache) Status(path string, prefixLookup bool) GitStatus {
 	return combined
 }
 
+// IsRepoRoot reports whether path is itself the root of a Git repository
+// (as opposed to merely being inside one), without running "git status" --
+// used by --git-repos-no-status, which only cares about repo-ness, not
+// cleanliness.
+//
+// Nested repositories (e.g. submodules) inside an already-discovered
+// repository are not separately detected: repoFor short-circuits once an
+// ancestor root is cached, the same "one process per repository, not per
+// file" tradeoff already made for the plain --git column.
+func (g *GitCache) IsRepoRoot(path string) bool {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	repo := g.repoFor(path)
+	return repo != nil && filepath.Clean(abs) == repo.root
+}
+
+// RepoInfo reports whether path is itself a repository root, and if so,
+// whether it has any staged or unstaged changes anywhere inside it (used
+// by --git-repos).
+func (g *GitCache) RepoInfo(path string) (isRepo bool, dirty bool) {
+	if !g.IsRepoRoot(path) {
+		return false, false
+	}
+
+	repo := g.repoFor(path)
+	repo.load()
+	for _, s := range repo.statuses {
+		if s.Staged != GitNotModified || s.Unstaged != GitNotModified {
+			return true, true
+		}
+	}
+	return true, false
+}
+
 func mergeGitStatus(a, b GitStatus) GitStatus {
 	if a.Staged == GitNotModified {
 		a.Staged = b.Staged

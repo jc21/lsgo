@@ -25,7 +25,7 @@ convention.
 ## `LS_COLORS`
 
 `lsgo` reads the standard `LS_COLORS` environment variable — the same one
-GNU `ls`, `exa`, `eza`, and friends use — and understands both the
+GNU `ls` and other colourful file listers use — and understands both the
 recognised UI keys and arbitrary filename glob rules.
 
 Format: a `:`-separated list of `key=value` pairs, where each value is a

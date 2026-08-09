@@ -1,6 +1,10 @@
 package fsx
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestIgnorePatternsMatching(t *testing.T) {
 	ip := NewIgnorePatterns([]string{"*.mp3", "nothing"})
@@ -48,6 +52,30 @@ func TestSortSpecCompareByExtension(t *testing.T) {
 	spec := SortSpec{Field: SortByExtension, Case: CaseInsensitive}
 	if spec.Compare(a, b) >= 0 {
 		t.Error("expected txt to sort before zip")
+	}
+}
+
+func TestSortSpecCompareByExtensionIgnoresDirectories(t *testing.T) {
+	// A directory's dotted suffix isn't a real extension: "backups.old"
+	// should sort as though extension-less, not group with ".old" files.
+	tmp := t.TempDir()
+	dirPath := filepath.Join(tmp, "backups.old")
+	filePath := filepath.Join(tmp, "a.old")
+	must(t, os.Mkdir(dirPath, 0o755))
+	must(t, os.WriteFile(filePath, nil, 0o644))
+
+	dir, err := NewFile(dirPath, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := NewFile(filePath, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	spec := SortSpec{Field: SortByExtension, Case: CaseInsensitive}
+	if got := spec.Compare(dir, file); got >= 0 {
+		t.Errorf("expected extension-less directory to sort before a real .old file, got %d", got)
 	}
 }
 

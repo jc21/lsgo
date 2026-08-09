@@ -60,6 +60,44 @@ every file in every `-l` listing (a subprocess call on Darwin), which is a
 real performance cost for a rarely-used feature — so the whole thing,
 indicator included, is gated behind `-@`.
 
+## Why doesn't `--mounts` work on macOS?
+
+`-M`/`--mounts` parses `/proc/mounts`, which only exists on Linux. Other
+platforms always report "not a mount point" rather than erroring — some
+other `ls` implementations also support macOS here by shelling out to the
+`mount` command, but that's out of scope for now.
+
+## Why doesn't `-X`/`--dereference` change the type character or add an arrow?
+
+`-X` re-points a symlink's *metadata* columns — permissions, size, hard
+links, blocks, owner, timestamps — at its target, but the name column
+still reads as a symlink (`l` type character, `-> target` arrow) rather
+than fully impersonating the target row the way `ls -L` does. This keeps
+it clear at a glance that the row is still a symlink, just describing
+where it points to.
+
+## Does `--absolute` also resolve symlink targets to absolute paths?
+
+No — `--absolute` always means "show this entry's own absolute path."
+Some other implementations offer a second mode that additionally
+re-resolves symlink targets; `lsgo` only supports the simpler behaviour.
+
+## Why didn't `lsgo` read my piped input unless I passed `--stdin`?
+
+Unlike some other implementations, `lsgo` never reads stdin as a list of
+paths just because stdin isn't a terminal — only the explicit `--stdin`
+flag does that. This is deliberate: without it, something accidentally
+piped into `lsgo`'s stdin (`git diff | lsgo -l`) could otherwise get
+silently misinterpreted as a list of filenames.
+
+## Why does `--git-repos` show `-` for a repository nested inside another one?
+
+Repository discovery is cached per directory tree, and once an ancestor
+directory is confirmed to be a Git repository, `lsgo` doesn't separately
+check its subdirectories for nested repositories (e.g. submodules or
+vendored clones) — the same "one process spawn per repository, not per
+file" tradeoff the plain `--git` column already makes for performance.
+
 ## I found a bug, or want to request a feature
 
 [Open an issue on GitHub](https://github.com/jc21/lsgo/issues). Pull

@@ -51,9 +51,12 @@ type Links struct {
 	MultiLinkFile style.Style
 }
 
-// Git holds the styles for the two-character Git status column.
+// Git holds the styles for the two-character Git status column, plus the
+// per-directory repo-status indicator used by --git-repos.
 type Git struct {
 	New, Modified, Deleted, Renamed, TypeChange, Ignored, Conflicted style.Style
+
+	RepoClean, RepoDirty, RepoUnknown style.Style
 }
 
 // UIStyles is every configurable style in the interface, aside from the
@@ -148,6 +151,10 @@ func DefaultUIStyles(scale ColourScale) UIStyles {
 			TypeChange: style.Purple.Normal(),
 			Ignored:    style.Style{Dim: true},
 			Conflicted: style.Red.Normal(),
+
+			RepoClean:   style.Green.Normal(),
+			RepoDirty:   style.Yellow.Normal(),
+			RepoUnknown: style.Style{Dim: true},
 		},
 
 		Punctuation: style.Fixed(244).Normal(),

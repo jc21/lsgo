@@ -1,6 +1,7 @@
 package xattr
 
 import (
+	"errors"
 	"os/exec"
 	"strings"
 )
@@ -34,4 +35,16 @@ func List(path string) ([]Attribute, error) {
 		attrs = append(attrs, Attribute{Name: name, Size: size})
 	}
 	return attrs, nil
+}
+
+// Get returns the value of a single named extended attribute, e.g.
+// "com.apple.macl" or an SELinux-style label if the system happens to
+// expose one under that name -- macOS itself has no SELinux, so this is
+// mostly here so -Z/--context degrades gracefully rather than erroring.
+func Get(path, name string) (string, error) {
+	out, err := exec.Command("xattr", "-p", name, path).Output()
+	if err != nil {
+		return "", errors.New("attribute not set")
+	}
+	return strings.TrimSpace(string(out)), nil
 }

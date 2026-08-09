@@ -50,7 +50,11 @@ func shouldScanForGit(opts *cli.Options) bool {
 	if opts.Filter.GitIgnore == fsx.GitIgnoreCheckAndIgnore {
 		return true
 	}
-	return opts.TableOptions != nil && opts.TableOptions.Columns.Git
+	if opts.TableOptions == nil {
+		return false
+	}
+	cols := opts.TableOptions.Columns
+	return cols.Git || cols.GitRepos || cols.GitReposNoStatus
 }
 
 // Run lists everything named in Opts.Paths (defaulting to the current

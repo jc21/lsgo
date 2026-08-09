@@ -38,3 +38,23 @@ func List(path string) ([]Attribute, error) {
 	}
 	return attrs, nil
 }
+
+// Get returns the value of a single named extended attribute (e.g.
+// "security.selinux" for the -Z/--context column) as a string, trimmed
+// of the trailing NUL byte the kernel often includes.
+func Get(path, name string) (string, error) {
+	size, err := syscall.Getxattr(path, name, nil)
+	if err != nil {
+		return "", err
+	}
+	if size == 0 {
+		return "", nil
+	}
+
+	buf := make([]byte, size)
+	n, err := syscall.Getxattr(path, name, buf)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(string(buf[:n]), "\x00"), nil
+}

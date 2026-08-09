@@ -30,6 +30,10 @@ anything here ever drifts.
 | `--color-scale` | highlight levels of file sizes distinctly |
 | `--icons` | display icons next to file names |
 | `--no-icons` | don't display icons (overrides `--icons`) |
+| `--absolute` | display each file's absolute path instead of its name |
+| `--no-quotes` | don't quote file names that contain spaces |
+| `-w`, `--width=COLS` | set the terminal width, overriding `COLUMNS`/auto-detection |
+| `--stdin` | also read newline-separated paths from stdin |
 
 `-1`, `-G`, `-l`, and `-T` are all "view mode" flags — see
 [View Modes & Sorting](/view-modes/) for exactly how they interact when more
@@ -40,12 +44,17 @@ than one is given on the same command line.
 | Flag | Meaning |
 |---|---|
 | `-a`, `--all` | show hidden and 'dot' files (pass twice to also show `.` and `..`) |
+| `-A`, `--almost-all` | show hidden and 'dot' files, but never add `.` or `..` |
 | `-d`, `--list-dirs` | list directories like regular files, don't descend |
 | `-L`, `--level=DEPTH` | limit the depth of recursion |
 | `-r`, `--reverse` | reverse the sort order |
 | `-s`, `--sort=FIELD` | which field to sort by — see [View Modes & Sorting](/view-modes/) |
 | `--group-directories-first` | list directories before other files |
+| `--group-directories-last` | list directories after other files |
 | `-D`, `--only-dirs` | list only directories |
+| `-f`, `--only-files` | list only regular files |
+| `--no-symlinks` | hide symbolic links entirely |
+| `--show-symlinks` | show symlinks even under `--only-dirs`/`--only-files` |
 | `--git-ignore` | ignore files mentioned in `.gitignore` |
 | `-I`, `--ignore-glob=GLOBS` | glob patterns (pipe-separated) to ignore |
 
@@ -58,18 +67,26 @@ These only take effect alongside `-l`/`--long`.
 | `-b`, `--binary` | list sizes with binary (1024-based) prefixes |
 | `-B`, `--bytes` | list sizes in plain bytes |
 | `-g`, `--group` | list each file's group |
+| `--smart-group` | blank the group value when it matches the owner's name |
 | `-h`, `--header` | add a header row |
 | `-H`, `--links` | list each file's hard link count |
 | `-i`, `--inode` | list each file's inode number |
 | `-m`, `--modified` | use the modified timestamp |
+| `-M`, `--mounts` | list each directory's mount-point device (Linux only) |
 | `-S`, `--blocks` | list each file's number of filesystem blocks |
 | `-t`, `--time=FIELD` | which timestamp to use: `modified`, `changed`, `accessed`, `created` |
 | `-u`, `--accessed` | use the accessed timestamp |
 | `-U`, `--created` | use the created timestamp |
+| `-X`, `--dereference` | show a symlink's target's size, permissions, and other metadata instead of its own |
+| `--total-size` | show a directory's total recursive size instead of `-` |
+| `-Z`, `--context` | list each file's SELinux security context (Linux only) |
 | `-@`, `--extended` | list each file's extended attributes |
 | `--changed` | use the changed timestamp |
 | `--git` | list each file's Git status |
-| `--time-style=STYLE` | how to format timestamps: `default`, `iso`, `long-iso`, `full-iso` |
+| `--git-repos` | list each directory's Git repo status (`-`/`\|`/`+`) |
+| `--git-repos-no-status` | like `--git-repos`, but never runs `git status` (faster, repo-or-not only) |
+| `--no-git` | suppress all Git columns, overriding `--git`/`--git-repos`/`--git-repos-no-status` |
+| `--time-style=STYLE` | how to format timestamps: `default`, `iso`, `long-iso`, `full-iso`, `relative` |
 | `--no-permissions` | suppress the permissions column |
 | `--octal-permissions` | list permissions in octal |
 | `--no-filesize` | suppress the file size column |
@@ -108,4 +125,23 @@ One entry per line, hidden files included, directories grouped first:
 
 ```sh
 lsgo -1a --group-directories-first
+```
+
+Long view with each directory's total recursive size and relative timestamps:
+
+```sh
+lsgo -l --total-size --time-style=relative
+```
+
+Long view of every subdirectory's Git repo status, without running
+`git status` on each one:
+
+```sh
+lsgo -l --git-repos-no-status
+```
+
+Pipe a list of files into `lsgo` for a detailed view:
+
+```sh
+find . -name '*.go' | lsgo --stdin -l
 ```

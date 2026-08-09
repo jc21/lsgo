@@ -2,6 +2,7 @@ package output
 
 import (
 	"path/filepath"
+	"strings"
 
 	"github.com/jc21/lsgo/internal/fsx"
 	"github.com/jc21/lsgo/internal/style"
@@ -29,6 +30,16 @@ type ShowIcons struct {
 type FileNameOptions struct {
 	Classify  Classify
 	ShowIcons ShowIcons
+
+	// Absolute shows each file's absolute path instead of its bare name
+	// (--absolute). Only the "on" mode is supported -- unlike the
+	// reference implementation's "=follow" variant, symlink targets are
+	// not additionally re-resolved to absolute paths.
+	Absolute bool
+
+	// Quote wraps a filename containing a literal space in single quotes
+	// (on by default; --no-quotes turns it off).
+	Quote bool
 }
 
 // FileNameStyle returns the style a filename should be painted with, based
@@ -114,8 +125,22 @@ func RenderFileName(th *theme.Theme, opts FileNameOptions, f *fsx.File, withLink
 		}
 	}
 
-	if f.Name != "" {
-		escapeInto(&cell, f.Name, fileStyle, th.UI.ControlChar)
+	name := f.Name
+	if opts.Absolute {
+		if abs, err := filepath.Abs(f.Path); err == nil {
+			name = abs
+		}
+	}
+
+	quote := opts.Quote && strings.ContainsRune(name, ' ')
+	if quote {
+		cell.Plain("'")
+	}
+	if name != "" {
+		escapeInto(&cell, name, fileStyle, th.UI.ControlChar)
+	}
+	if quote {
+		cell.Plain("'")
 	}
 
 	if withLinkPath && f.IsLink() {

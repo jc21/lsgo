@@ -96,6 +96,35 @@ draw branches.
   and produces identical results to what a user would get running `git
   status` themselves, at the cost of one process spawn per repository
   per invocation (not per file).
+- **`--git-repos` doesn't discover nested repositories** (e.g.
+  submodules). `GitCache.repoFor` (`internal/fsx/git.go`) short-circuits
+  once an ancestor root is cached, so a repo nested inside an
+  already-discovered one is silently treated as part of the outer repo —
+  the same "one process per repository, not per file" tradeoff as the
+  plain `--git` column above, just visible in one more place.
+- **`--mounts` is Linux-only.** It parses `/proc/mounts`
+  (`internal/fsx/mounts_linux.go`); every other platform
+  (`mounts_other.go`) always reports "not a mount point". Some reference
+  implementations also support macOS here by shelling out to the
+  `mount` command; that's out of scope for now.
+- **`-X`/`--dereference` only re-points the *metadata* columns**
+  (permissions, size, hard links, blocks, owner, timestamps) at a
+  symlink's target (`Table.effectiveFile` in `internal/output/table.go`).
+  The name column still reads as a symlink (type char `l`, `-> target`
+  arrow) rather than fully impersonating the target row the way
+  `ls -L` does.
+- **`--absolute` only supports "on" mode.** Some reference
+  implementations also offer an `=follow` variant that additionally
+  re-resolves symlink targets to absolute paths; this one flag always
+  means "show this entry's own absolute path" (`internal/output/filename.go`).
+- **`--smart-group` blanks matching group values per row**, not by
+  dropping the whole column when every row happens to match — simpler to
+  reason about, and the column still reserves space consistently.
+- **`--stdin` never triggers automatically.** Some reference
+  implementations also read stdin whenever it isn't a terminal, even
+  without the flag; lsgo only does this when `--stdin` is passed
+  explicitly, so a filename list accidentally piped into lsgo's stdin
+  (`git diff | lsgo -l`) can't silently get parsed as a path list.
 
 ## The grid layout algorithm
 

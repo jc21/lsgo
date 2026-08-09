@@ -124,3 +124,28 @@ func (d *Dir) Files(dots DotFilter, git *GitCache, gitIgnoring bool) ([]*File, [
 
 	return files, errs
 }
+
+// DirTotalSize sums the size of every regular file reachable under path
+// (--total-size). Entries that can't be read (permission errors, races
+// with concurrent deletion, etc.) are silently skipped rather than
+// aborting the walk, matching the project's usual best-effort error
+// style for filesystem scans.
+func DirTotalSize(path string) (uint64, bool) {
+	var total uint64
+
+	err := filepath.WalkDir(path, func(_ string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil //nolint:nilerr // best-effort: skip unreadable entries
+		}
+		if d.Type().IsRegular() {
+			if info, err := d.Info(); err == nil {
+				total += uint64(max(info.Size(), 0))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, false
+	}
+	return total, true
+}

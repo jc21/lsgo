@@ -32,14 +32,21 @@ wasn't strictly necessary.
 - Colours files by type and extension out of the box, fully overridable via
   the standard `LS_COLORS` environment variable
 - Optional Nerd Font icon glyphs next to each filename
-- Git-aware: an optional per-file status column (`--git`), and the option to
-  hide anything your repository already ignores (`--git-ignore`)
+- Git-aware: a per-file status column (`--git`), a per-directory repo status
+  column (`--git-repos`/`--git-repos-no-status`), and the option to hide
+  anything your repository already ignores (`--git-ignore`)
 - Natural-order, case-insensitive name sorting by default (`file9` before
   `file10`, `apps` before `Documents`), with size, extension, timestamp,
-  type, and no-op sort fields available via `--sort`
+  type, and no-op sort fields available via `--sort`, plus
+  `--group-directories-first`/`--group-directories-last`
 - A detailed long view with per-column opt-outs, extended attribute listing,
-  binary/decimal size prefixes, configurable timestamp fields and styles,
-  and numeric or named user/group columns
+  binary/decimal size prefixes, configurable timestamp fields and styles
+  (including `relative`), and numeric or named user/group columns
+- Filtering beyond dotfiles: `--only-dirs`/`--only-files`,
+  `--no-symlinks`/`--show-symlinks`, and glob-based ignores
+- Symlink dereferencing (`-X`), absolute paths (`--absolute`), recursive
+  directory sizes (`--total-size`), SELinux context and mount-point columns
+  (`-Z`/`-M`, Linux), and reading a file list from stdin (`--stdin`)
 
 ## Quick Start
 

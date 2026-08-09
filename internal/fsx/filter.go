@@ -67,8 +67,9 @@ func (s SortSpec) Compare(a, b *File) int {
 		return naturalCompareFold(na, nb)
 
 	case SortByExtension:
-		if a.Ext != b.Ext {
-			if a.Ext < b.Ext {
+		ea, eb := extensionForSort(a), extensionForSort(b)
+		if ea != eb {
+			if ea < eb {
 				return -1
 			}
 			return 1
@@ -116,6 +117,19 @@ func (s SortSpec) Compare(a, b *File) int {
 	// SortUnsorted (and any other unhandled field) leaves files in
 	// whatever order they were already in.
 	return 0
+}
+
+// extensionForSort returns the extension used to order files under
+// SortByExtension. Directories never contribute a real extension here --
+// a directory named "backups.old" shouldn't sort as though ".old" were a
+// file extension -- so they're always treated as extension-less, grouping
+// with (and then naturally-name-sorting among) other extension-less
+// entries.
+func extensionForSort(f *File) string {
+	if f.Info != nil && f.IsDirectory() {
+		return ""
+	}
+	return f.Ext
 }
 
 func stripDot(name string) string {
@@ -189,30 +203,63 @@ func (ip IgnorePatterns) IsIgnored(name string) bool {
 	return false
 }
 
+// DirGrouping controls whether directories are sorted apart from other
+// files, and if so, to which end of the listing.
+type DirGrouping int
+
+const (
+	// DirGroupNone leaves directories interleaved with other files,
+	// ordered purely by the configured sort field.
+	DirGroupNone DirGrouping = iota
+	// DirGroupFirst moves directories to the front (--group-directories-first).
+	DirGroupFirst
+	// DirGroupLast moves directories to the back (--group-directories-last).
+	DirGroupLast
+)
+
 // FileFilter bundles every "which files to show, and in what order"
 // setting into one value that gets applied uniformly to whatever list of
 // files is currently being displayed.
 type FileFilter struct {
-	ListDirsFirst  bool
+	DirGrouping    DirGrouping
 	Sort           SortSpec
 	Reverse        bool
 	OnlyDirs       bool
+	OnlyFiles      bool
+	NoSymlinks     bool
+	ShowSymlinks   bool
 	DotFilter      DotFilter
 	IgnorePatterns IgnorePatterns
 	GitIgnore      GitIgnoreMode
 }
 
-// FilterChildFiles removes ignored files (and, if OnlyDirs is set,
-// non-directories) from a directory's children.
+// FilterChildFiles removes ignored files, symlinks (if NoSymlinks is
+// set), and anything excluded by OnlyDirs/OnlyFiles from a directory's
+// children.
+//
+// OnlyDirs and OnlyFiles both hide symlinks by default -- a symlink is
+// neither strictly a directory nor strictly a file -- unless
+// ShowSymlinks is set, which exempts every symlink from that exclusion
+// regardless of what it points to (a deliberate simplification over
+// checking the target's own type).
 func (ff FileFilter) FilterChildFiles(files []*File) []*File {
 	out := files[:0]
 	for _, f := range files {
 		if ff.IgnorePatterns.IsIgnored(f.Name) {
 			continue
 		}
-		if ff.OnlyDirs && !f.IsDirectory() {
+		if ff.NoSymlinks && f.IsLink() {
 			continue
 		}
+
+		symlinkExempt := ff.ShowSymlinks && f.IsLink()
+		if ff.OnlyDirs && !f.IsDirectory() && !symlinkExempt {
+			continue
+		}
+		if ff.OnlyFiles && (f.IsDirectory() || (f.IsLink() && !symlinkExempt)) {
+			continue
+		}
+
 		out = append(out, f)
 	}
 	return out
@@ -241,13 +288,25 @@ func (ff FileFilter) SortFiles(files []*File) {
 		reverseFiles(files)
 	}
 
-	if ff.ListDirsFirst {
+	switch ff.DirGrouping {
+	case DirGroupFirst:
 		slices.SortStableFunc(files, func(a, b *File) int {
 			switch {
 			case a.PointsToDirectory() && !b.PointsToDirectory():
 				return -1
 			case b.PointsToDirectory() && !a.PointsToDirectory():
 				return 1
+			default:
+				return 0
+			}
+		})
+	case DirGroupLast:
+		slices.SortStableFunc(files, func(a, b *File) int {
+			switch {
+			case a.PointsToDirectory() && !b.PointsToDirectory():
+				return 1
+			case b.PointsToDirectory() && !a.PointsToDirectory():
+				return -1
 			default:
 				return 0
 			}

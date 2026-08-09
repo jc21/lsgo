@@ -57,11 +57,18 @@ type Options struct {
 	ColorScale theme.ColourScale
 
 	// TerminalWidth is the console width to lay the grid out for, or 0
-	// if it couldn't be determined (stdout isn't a terminal and
-	// COLUMNS isn't set) -- in which case the grid view falls back to
-	// one file per line.
+	// if it couldn't be determined (stdout isn't a terminal and neither
+	// --width nor COLUMNS is set) -- in which case the grid view falls
+	// back to one file per line.
 	TerminalWidth int
 	HasWidth      bool
+
+	// ReadStdin additionally reads newline-separated paths from stdin
+	// (--stdin). Unlike the reference implementation, this never
+	// triggers automatically just because stdin isn't a terminal --
+	// only the explicit flag does, so a stray pipe into lsgo's stdin
+	// can't silently get reinterpreted as a list of paths.
+	ReadStdin bool
 
 	Paths []string
 }
@@ -122,6 +129,8 @@ func ParseArgs(argv []string, env Env, probe TerminalProbe) (*Result, error) {
 	opts.FileNameOptions = output.FileNameOptions{
 		Classify:  output.Classify(flags.Has("classify")),
 		ShowIcons: deduceShowIcons(flags, env),
+		Absolute:  flags.Has("absolute"),
+		Quote:     !flags.Has("no-quotes"),
 	}
 
 	if hasTable {
@@ -144,7 +153,13 @@ func ParseArgs(argv []string, env Env, probe TerminalProbe) (*Result, error) {
 		opts.ColorScale = theme.ScaleGradient
 	}
 
-	if cols, ok := env("COLUMNS"); ok && cols != "" {
+	if v, ok := flags.Value("width"); ok {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return nil, &ParseError{Msg: fmt.Sprintf("invalid value for --width: %q", v)}
+		}
+		opts.TerminalWidth, opts.HasWidth = n, true
+	} else if cols, ok := env("COLUMNS"); ok && cols != "" {
 		n, err := strconv.Atoi(cols)
 		if err != nil {
 			return nil, &ParseError{Msg: fmt.Sprintf("invalid COLUMNS value %q", cols)}
@@ -153,6 +168,8 @@ func ParseArgs(argv []string, env Env, probe TerminalProbe) (*Result, error) {
 	} else if probe != nil {
 		opts.TerminalWidth, opts.HasWidth = probe()
 	}
+
+	opts.ReadStdin = flags.Has("stdin")
 
 	return &Result{Options: opts}, nil
 }
@@ -227,14 +244,41 @@ func deduceFilter(flags *ParsedFlags) (fsx.FileFilter, error) {
 	}
 
 	return fsx.FileFilter{
-		ListDirsFirst:  flags.Has("group-directories-first"),
+		DirGrouping:    deduceDirGrouping(flags),
 		Sort:           sortSpec,
 		Reverse:        flags.Has("reverse"),
 		OnlyDirs:       flags.Has("only-dirs"),
-		DotFilter:      fsx.DotFilterFromCount(flags.Count("all")),
+		OnlyFiles:      flags.Has("only-files"),
+		NoSymlinks:     flags.Has("no-symlinks"),
+		ShowSymlinks:   flags.Has("show-symlinks"),
+		DotFilter:      deduceDotFilter(flags),
 		IgnorePatterns: fsx.NewIgnorePatterns(patterns),
 		GitIgnore:      gitIgnore,
 	}, nil
+}
+
+// deduceDotFilter resolves -a/--all and -A/--almost-all into a DotFilter.
+// --almost-all always means "show dotfiles, but never '.'/'..'" -- unlike
+// -a it doesn't stack with repetition or with -a itself to add the dot
+// entries.
+func deduceDotFilter(flags *ParsedFlags) fsx.DotFilter {
+	if flags.Has("almost-all") {
+		return fsx.Dotfiles
+	}
+	return fsx.DotFilterFromCount(flags.Count("all"))
+}
+
+// deduceDirGrouping resolves --group-directories-first/-last, last-one-wins
+// if both are given, matching the project's no-strict-mode philosophy.
+func deduceDirGrouping(flags *ParsedFlags) fsx.DirGrouping {
+	switch winner, ok := flags.LastOf("group-directories-first", "group-directories-last"); {
+	case !ok:
+		return fsx.DirGroupNone
+	case winner == "group-directories-last":
+		return fsx.DirGroupLast
+	default:
+		return fsx.DirGroupFirst
+	}
 }
 
 // sortValueSize is the --sort value for ordering by file size. Named since
@@ -308,24 +352,32 @@ func deduceTableOptions(flags *ParsedFlags, env Env) (output.TableOptions, error
 		return output.TableOptions{}, err
 	}
 
+	noGit := flags.Has("no-git")
 	columns := output.TableColumns{
-		TimeTypes:   timeTypes,
-		Inode:       flags.Has("inode"),
-		Links:       flags.Has("links"),
-		Blocks:      flags.Has("blocks"),
-		Group:       flags.Has("group"),
-		Git:         flags.Has("git"),
-		Octal:       flags.Has("octal-permissions"),
-		Permissions: !flags.Has("no-permissions"),
-		Filesize:    !flags.Has("no-filesize"),
-		User:        !flags.Has("no-user"),
+		TimeTypes:        timeTypes,
+		Inode:            flags.Has("inode"),
+		Links:            flags.Has("links"),
+		Blocks:           flags.Has("blocks"),
+		Group:            flags.Has("group") || flags.Has("smart-group"),
+		SmartGroup:       flags.Has("smart-group"),
+		Git:              flags.Has("git") && !noGit,
+		GitRepos:         (flags.Has("git-repos") || flags.Has("git-repos-no-status")) && !noGit,
+		GitReposNoStatus: flags.Has("git-repos-no-status") && !noGit,
+		Context:          flags.Has("context"),
+		Mounts:           flags.Has("mounts"),
+		Octal:            flags.Has("octal-permissions"),
+		Permissions:      !flags.Has("no-permissions"),
+		Filesize:         !flags.Has("no-filesize"),
+		User:             !flags.Has("no-user"),
 	}
 
 	return output.TableOptions{
-		SizeFormat: sizeFormat,
-		TimeFormat: timeFormat,
-		UserFormat: userFormat,
-		Columns:    columns,
+		SizeFormat:  sizeFormat,
+		TimeFormat:  timeFormat,
+		UserFormat:  userFormat,
+		Columns:     columns,
+		Dereference: flags.Has("dereference"),
+		TotalSize:   flags.Has("total-size"),
 	}, nil
 }
 
@@ -381,6 +433,8 @@ func deduceTimeFormat(flags *ParsedFlags, env Env) (output.TimeFormat, error) {
 		return output.LongISOTimeFormat, nil
 	case "full-iso":
 		return output.FullISOTimeFormat, nil
+	case "relative":
+		return output.RelativeTimeFormat, nil
 	default:
 		return 0, &ParseError{Msg: fmt.Sprintf("invalid value for --time-style: %q", word)}
 	}

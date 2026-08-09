@@ -133,6 +133,45 @@ func TestFilterChildFiles(t *testing.T) {
 	}
 }
 
+func TestFilterChildFilesOnlyFilesAndSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(dir, "keep.txt"), nil, 0o644))
+	must(t, os.Mkdir(filepath.Join(dir, "subdir"), 0o755))
+	must(t, os.Symlink(filepath.Join(dir, "keep.txt"), filepath.Join(dir, "link.txt")))
+
+	readFiltered := func(ff FileFilter) []*File {
+		d, err := ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, _ := d.Files(JustFiles, nil, false)
+		return ff.FilterChildFiles(files)
+	}
+
+	// OnlyFiles hides directories and (by default) symlinks too.
+	onlyFiles := readFiltered(FileFilter{OnlyFiles: true})
+	if len(onlyFiles) != 1 || onlyFiles[0].Name != "keep.txt" {
+		t.Errorf("expected only keep.txt, got %v", names(onlyFiles))
+	}
+
+	// --show-symlinks exempts symlinks from that exclusion.
+	onlyFilesShowLinks := readFiltered(FileFilter{OnlyFiles: true, ShowSymlinks: true})
+	if len(onlyFilesShowLinks) != 2 {
+		t.Errorf("expected keep.txt and link.txt, got %v", names(onlyFilesShowLinks))
+	}
+
+	// NoSymlinks drops symlinks regardless of OnlyDirs/OnlyFiles.
+	noSymlinks := readFiltered(FileFilter{NoSymlinks: true})
+	for _, f := range noSymlinks {
+		if f.IsLink() {
+			t.Errorf("expected no symlinks, found %s", f.Name)
+		}
+	}
+	if len(noSymlinks) != 2 {
+		t.Errorf("expected keep.txt and subdir, got %v", names(noSymlinks))
+	}
+}
+
 func TestFilterArgumentFilesNeverAppliesOnlyDirs(t *testing.T) {
 	dir := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(dir, "keep.txt"), nil, 0o644))
@@ -163,7 +202,7 @@ func TestSortFilesReverseAndDirsFirst(t *testing.T) {
 	}
 	files, _ := d.Files(JustFiles, nil, false)
 
-	ff := FileFilter{Sort: SortSpec{Field: SortByName, Case: CaseInsensitive}, ListDirsFirst: true, Reverse: true}
+	ff := FileFilter{Sort: SortSpec{Field: SortByName, Case: CaseInsensitive}, DirGrouping: DirGroupFirst, Reverse: true}
 	ff.SortFiles(files)
 
 	if !files[0].IsDirectory() {
@@ -178,6 +217,26 @@ func TestSortFilesReverseAndDirsFirst(t *testing.T) {
 	}
 	if len(nonDirs) != 2 || nonDirs[0] != "b.txt" || nonDirs[1] != "a.txt" {
 		t.Errorf("expected reversed [b.txt a.txt], got %v", nonDirs)
+	}
+}
+
+func TestSortFilesGroupDirectoriesLast(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(dir, "b.txt"), nil, 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, "a.txt"), nil, 0o644))
+	must(t, os.Mkdir(filepath.Join(dir, "adir"), 0o755))
+
+	d, err := ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, _ := d.Files(JustFiles, nil, false)
+
+	ff := FileFilter{Sort: SortSpec{Field: SortByName, Case: CaseInsensitive}, DirGrouping: DirGroupLast}
+	ff.SortFiles(files)
+
+	if files[len(files)-1].Name != "adir" {
+		t.Errorf("expected directory last, got %v", names(files))
 	}
 }
 

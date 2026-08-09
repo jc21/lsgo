@@ -8,6 +8,7 @@ import (
 	"github.com/jc21/lsgo/internal/fsx"
 	"github.com/jc21/lsgo/internal/style"
 	"github.com/jc21/lsgo/internal/theme"
+	"github.com/jc21/lsgo/internal/xattr"
 )
 
 // TimeType selects which of a file's timestamps a Timestamp column shows.
@@ -65,6 +66,9 @@ const (
 	ColGroup
 	ColTimestamp
 	ColGitStatus
+	ColGitRepo
+	ColSecurityContext
+	ColMount
 )
 
 // Column is one column of the long-view table.
@@ -96,6 +100,12 @@ func (c Column) Header() string {
 		return c.Time.header()
 	case ColGitStatus:
 		return "Git"
+	case ColGitRepo:
+		return "Repo"
+	case ColSecurityContext:
+		return "Context"
+	case ColMount:
+		return "Mount"
 	default:
 		return ""
 	}
@@ -106,7 +116,7 @@ func (c Column) Header() string {
 // as for numeric columns).
 func (c Column) alignLeft() bool {
 	switch c.Kind {
-	case ColFileSize, ColHardLinks, ColInode, ColBlocks, ColGitStatus:
+	case ColFileSize, ColHardLinks, ColInode, ColBlocks, ColGitStatus, ColGitRepo:
 		return false
 	default:
 		return true
@@ -122,6 +132,20 @@ type TableColumns struct {
 	TimeTypes TimeTypes
 
 	Inode, Links, Blocks, Group, Git, Octal bool
+
+	// SmartGroup blanks the Group column's value on rows where the
+	// group name is identical to the owner's, instead of repeating it
+	// (--smart-group). Only meaningful when Group is also set.
+	SmartGroup bool
+
+	// GitRepos shows a per-directory Git repo-status column instead of
+	// (or alongside) the per-file Git column (--git-repos).
+	// GitReposNoStatus shows the same column but never runs "git status"
+	// to determine cleanliness, only repo-ness (--git-repos-no-status).
+	GitRepos, GitReposNoStatus bool
+
+	Context bool // -Z/--context: SELinux security context column
+	Mounts  bool // -M/--mounts: mount-point column
 
 	Permissions, Filesize, User bool
 }
@@ -152,6 +176,9 @@ func (tc TableColumns) Collect(gitEnabled bool) []Column {
 	if tc.Permissions {
 		cols = append(cols, Column{Kind: ColPermissions})
 	}
+	if tc.Context {
+		cols = append(cols, Column{Kind: ColSecurityContext})
+	}
 	if tc.Links {
 		cols = append(cols, Column{Kind: ColHardLinks})
 	}
@@ -160,6 +187,9 @@ func (tc TableColumns) Collect(gitEnabled bool) []Column {
 	}
 	if tc.Blocks {
 		cols = append(cols, Column{Kind: ColBlocks})
+	}
+	if tc.Mounts {
+		cols = append(cols, Column{Kind: ColMount})
 	}
 	if tc.User {
 		cols = append(cols, Column{Kind: ColUser})
@@ -182,6 +212,9 @@ func (tc TableColumns) Collect(gitEnabled bool) []Column {
 	if tc.Git && gitEnabled {
 		cols = append(cols, Column{Kind: ColGitStatus})
 	}
+	if (tc.GitRepos || tc.GitReposNoStatus) && gitEnabled {
+		cols = append(cols, Column{Kind: ColGitRepo})
+	}
 
 	return cols
 }
@@ -193,6 +226,17 @@ type TableOptions struct {
 	TimeFormat TimeFormat
 	UserFormat UserFormat
 	Columns    TableColumns
+
+	// Dereference (-X) reports a symlink's target metadata -- size,
+	// permissions, hard-link count, blocks, owner, and timestamps --
+	// instead of the link's own. The name column and Git/xattr columns
+	// are unaffected: the row still reads as a symlink, just with the
+	// target's other statistics.
+	Dereference bool
+
+	// TotalSize sums a directory's contents recursively for the size
+	// column instead of showing "-" (--total-size).
+	TotalSize bool
 }
 
 // Table accumulates rows for the long view and tracks each column's
@@ -313,34 +357,49 @@ func (t *Table) Render(row []Cell) Cell {
 	return out
 }
 
+// effectiveFile is the File whose metadata a column should actually
+// describe: the symlink itself, unless --dereference is set and it
+// resolves to a target, in which case the target's metadata is used
+// instead. The xattr, inode, and Git columns deliberately don't consult
+// this -- they always describe the link, never its target.
+func (t *Table) effectiveFile(f *fsx.File) *fsx.File {
+	if t.options.Dereference && f.IsLink() {
+		if target, ok := f.LinkTarget(); ok {
+			return target
+		}
+	}
+	return f
+}
+
 func (t *Table) renderColumn(f *fsx.File, c Column, hasXattrs bool) Cell {
 	ui := &t.theme.UI
 
 	switch c.Kind {
 	case ColPermissions:
-		return renderPermissions(ui, f, hasXattrs)
+		return renderPermissions(ui, t.effectiveFile(f), hasXattrs)
 
 	case ColOctal:
 		var cell Cell
-		cell.Text(ui.Octal, fsx.PermissionsOf(f).Octal())
+		cell.Text(ui.Octal, fsx.PermissionsOf(t.effectiveFile(f)).Octal())
 		return cell
 
 	case ColHardLinks:
 		var cell Cell
-		count := f.LinkCount()
+		ef := t.effectiveFile(f)
+		count := ef.LinkCount()
 		s := ui.Links.Normal
-		if f.IsRegularFile() && count > 1 {
+		if ef.IsRegularFile() && count > 1 {
 			s = ui.Links.MultiLinkFile
 		}
 		cell.Text(s, formatInt(count))
 		return cell
 
 	case ColFileSize:
-		return t.renderSize(ui, f)
+		return t.renderSize(ui, t.effectiveFile(f))
 
 	case ColBlocks:
 		var cell Cell
-		if n, ok := f.Blocks(); ok {
+		if n, ok := t.effectiveFile(f).Blocks(); ok {
 			cell.Text(ui.Blocks, strconv.FormatInt(n, 10))
 		} else {
 			cell.Text(ui.Punctuation, "-")
@@ -348,10 +407,10 @@ func (t *Table) renderColumn(f *fsx.File, c Column, hasXattrs bool) Cell {
 		return cell
 
 	case ColUser:
-		return t.renderUser(ui, f.UID())
+		return t.renderUser(ui, t.effectiveFile(f).UID())
 
 	case ColGroup:
-		return t.renderGroup(ui, f.GID())
+		return t.renderGroup(ui, f, t.effectiveFile(f).GID())
 
 	case ColInode:
 		var cell Cell
@@ -359,10 +418,19 @@ func (t *Table) renderColumn(f *fsx.File, c Column, hasXattrs bool) Cell {
 		return cell
 
 	case ColTimestamp:
-		return t.renderTimestamp(ui, f, c.Time)
+		return t.renderTimestamp(ui, t.effectiveFile(f), c.Time)
 
 	case ColGitStatus:
 		return t.renderGitStatus(ui, f)
+
+	case ColGitRepo:
+		return t.renderGitRepo(ui, f)
+
+	case ColSecurityContext:
+		return renderSecurityContext(ui, f)
+
+	case ColMount:
+		return renderMount(ui, f)
 
 	default:
 		return Cell{}
@@ -478,6 +546,11 @@ func typeStyle(ui *theme.UIStyles, t fsx.Type) style.Style {
 func (t *Table) renderSize(ui *theme.UIStyles, f *fsx.File) Cell {
 	switch {
 	case f.IsDirectory():
+		if t.options.TotalSize {
+			if total, ok := fsx.DirTotalSize(f.Path); ok {
+				return RenderSize(ui, t.options.SizeFormat, total)
+			}
+		}
 		return RenderNoSize(ui)
 	case f.IsCharDevice(), f.IsBlockDevice():
 		major, minor := f.DeviceIDs()
@@ -508,10 +581,22 @@ func (t *Table) renderUser(ui *theme.UIStyles, uid uint32) Cell {
 	return cell
 }
 
-func (t *Table) renderGroup(ui *theme.UIStyles, gid uint32) Cell {
+// renderGroup shows f's group, keyed by gid (the effective, possibly
+// dereferenced, uid/gid pair -- see effectiveFile). When SmartGroup is
+// set and the group's name is identical to the row's owner name, the
+// value is blanked to a themed "-" instead of repeating it.
+func (t *Table) renderGroup(ui *theme.UIStyles, f *fsx.File, gid uint32) Cell {
 	var cell Cell
 
 	name, ok := t.lookupGroup(gid)
+
+	if t.options.Columns.SmartGroup && ok {
+		if ownerName, ownerOK := t.lookupUser(t.effectiveFile(f).UID()); ownerOK && ownerName == name {
+			cell.Text(ui.Punctuation, "-")
+			return cell
+		}
+	}
+
 	text := name
 	if t.options.UserFormat == UserNumeric || !ok {
 		text = strconv.FormatUint(uint64(gid), 10)
@@ -583,6 +668,66 @@ func (t *Table) renderGitStatus(ui *theme.UIStyles, f *fsx.File) Cell {
 
 	cell.Text(gitStatusStyle(ui, status.Staged), gitStatusChar(status.Staged))
 	cell.Text(gitStatusStyle(ui, status.Unstaged), gitStatusChar(status.Unstaged))
+	return cell
+}
+
+// renderGitRepo shows --git-repos' per-directory repository indicator:
+// "-" for anything that isn't itself a repository root, "|"/"+" for a
+// clean/dirty repository, or (under --git-repos-no-status) a themed "-"
+// for any known repository root, without ever running "git status".
+func (t *Table) renderGitRepo(ui *theme.UIStyles, f *fsx.File) Cell {
+	var cell Cell
+
+	if t.git == nil || !f.IsDirectory() {
+		cell.Text(ui.Punctuation, "-")
+		return cell
+	}
+
+	if t.options.Columns.GitReposNoStatus {
+		if t.git.IsRepoRoot(f.Path) {
+			cell.Text(ui.Git.RepoUnknown, "-")
+		} else {
+			cell.Text(ui.Punctuation, "-")
+		}
+		return cell
+	}
+
+	isRepo, dirty := t.git.RepoInfo(f.Path)
+	switch {
+	case !isRepo:
+		cell.Text(ui.Punctuation, "-")
+	case dirty:
+		cell.Text(ui.Git.RepoDirty, "+")
+	default:
+		cell.Text(ui.Git.RepoClean, "|")
+	}
+	return cell
+}
+
+// renderSecurityContext shows -Z/--context's SELinux label, or "?" where
+// unavailable (not Linux, no SELinux, or no context set) -- mirroring GNU
+// coreutils' behaviour for the same case.
+func renderSecurityContext(ui *theme.UIStyles, f *fsx.File) Cell {
+	var cell Cell
+	if ctx, err := xattr.Get(f.Path, "security.selinux"); err == nil && ctx != "" {
+		cell.Text(ui.Punctuation, ctx)
+	} else {
+		cell.Text(ui.Punctuation, "?")
+	}
+	return cell
+}
+
+// renderMount shows -M/--mounts' source-device label for directories that
+// are exactly a mount point, or "-" otherwise.
+func renderMount(ui *theme.UIStyles, f *fsx.File) Cell {
+	var cell Cell
+	if f.IsDirectory() {
+		if label, ok := fsx.MountPointInfo(f.Path); ok {
+			cell.Text(ui.Punctuation, label)
+			return cell
+		}
+	}
+	cell.Text(ui.Punctuation, "-")
 	return cell
 }
 

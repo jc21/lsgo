@@ -45,9 +45,13 @@ var flagDefs = []flagDef{
 	{short: 'F', long: "classify"},
 	{long: "color", kind: takesValue},
 	{long: "color-scale"},
+	{long: "absolute"},
+	{long: "no-quotes"},
+	{short: 'w', long: "width", kind: takesValue},
 
 	// Filtering and sorting.
 	{short: 'a', long: "all"},
+	{short: 'A', long: "almost-all"},
 	{short: 'd', long: "list-dirs"},
 	{short: 'L', long: "level", kind: takesValue},
 	{short: 'r', long: "reverse"},
@@ -55,12 +59,17 @@ var flagDefs = []flagDef{
 	{short: 'I', long: "ignore-glob", kind: takesValue},
 	{long: "git-ignore"},
 	{long: "group-directories-first"},
+	{long: "group-directories-last"},
 	{short: 'D', long: "only-dirs"},
+	{short: 'f', long: "only-files"},
+	{long: "no-symlinks"},
+	{long: "show-symlinks"},
 
 	// Long-view display options.
 	{short: 'b', long: "binary"},
 	{short: 'B', long: "bytes"},
 	{short: 'g', long: "group"},
+	{long: "smart-group"},
 	{short: 'n', long: "numeric"},
 	{short: 'h', long: "header"},
 	{long: "icons"},
@@ -73,6 +82,10 @@ var flagDefs = []flagDef{
 	{short: 'u', long: longAccessed},
 	{short: 'U', long: longCreated},
 	{long: "time-style", kind: takesValue},
+	{short: 'X', long: "dereference"},
+	{long: "total-size"},
+	{short: 'Z', long: "context"},
+	{short: 'M', long: "mounts"},
 
 	// Suppressing columns.
 	{long: "no-permissions"},
@@ -83,8 +96,12 @@ var flagDefs = []flagDef{
 
 	// Optional features.
 	{long: "git"},
+	{long: "git-repos"},
+	{long: "git-repos-no-status"},
+	{long: "no-git"},
 	{short: '@', long: "extended"},
 	{long: "octal-permissions"},
+	{long: "stdin"},
 }
 
 // longAliases maps alternate spellings onto the canonical long name used
